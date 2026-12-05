@@ -70,6 +70,8 @@ export default function LeadsManagementPage() {
   const [selectedPageId, setSelectedPageId] = useState<string>("all");
   const [selectedFormType, setSelectedFormType] = useState<string>("all");
   const [selectedDateRange, setSelectedDateRange] = useState<string>("all");
+  const [startDate, setStartDate] = useState<string>("");
+  const [endDate, setEndDate] = useState<string>("");
   const [selectedSource, setSelectedSource] = useState<string>("all");
   const [selectedKeyword, setSelectedKeyword] = useState<string>("all");
   const [selectedCompleteness, setSelectedCompleteness] = useState<string>("all");
@@ -462,16 +464,38 @@ export default function LeadsManagementPage() {
       // Date Range
       let matchesDate = true;
       if (selectedDateRange !== "all") {
-        const leadDate = new Date(lead.created_at).getTime();
-        const now = Date.now();
-        const oneDay = 24 * 60 * 60 * 1000;
-
-        if (selectedDateRange === "today") {
-          matchesDate = now - leadDate <= oneDay;
-        } else if (selectedDateRange === "7d") {
-          matchesDate = now - leadDate <= 7 * oneDay;
-        } else if (selectedDateRange === "30d") {
-          matchesDate = now - leadDate <= 30 * oneDay;
+        const itemDate = new Date(lead.created_at);
+        if (!isNaN(itemDate.getTime())) {
+          const now = new Date();
+          if (selectedDateRange === "today") {
+            const isCalendarToday =
+              itemDate.getFullYear() === now.getFullYear() &&
+              itemDate.getMonth() === now.getMonth() &&
+              itemDate.getDate() === now.getDate();
+            const isLast24h =
+              now.getTime() - itemDate.getTime() <= 24 * 60 * 60 * 1000 &&
+              itemDate.getTime() <= now.getTime();
+            matchesDate = isCalendarToday || isLast24h;
+          } else if (selectedDateRange === "7d") {
+            const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+            matchesDate = itemDate >= sevenDaysAgo;
+          } else if (selectedDateRange === "30d") {
+            const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+            matchesDate = itemDate >= thirtyDaysAgo;
+          } else if (selectedDateRange === "this_month") {
+            matchesDate =
+              itemDate.getFullYear() === now.getFullYear() &&
+              itemDate.getMonth() === now.getMonth();
+          } else if (selectedDateRange === "custom") {
+            if (startDate) {
+              const start = new Date(`${startDate}T00:00:00`);
+              if (!isNaN(start.getTime()) && itemDate < start) matchesDate = false;
+            }
+            if (endDate) {
+              const end = new Date(`${endDate}T23:59:59.999`);
+              if (!isNaN(end.getTime()) && itemDate > end) matchesDate = false;
+            }
+          }
         }
       }
 
@@ -496,6 +520,8 @@ export default function LeadsManagementPage() {
     selectedCompleteness,
     selectedDuplication,
     selectedDateRange,
+    startDate,
+    endDate,
     contactDropMap,
   ]);
 
@@ -655,13 +681,22 @@ export default function LeadsManagementPage() {
           <div>
             <select
               value={selectedDateRange}
-              onChange={(e) => setSelectedDateRange(e.target.value)}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedDateRange(val);
+                if (val !== "custom") {
+                  setStartDate("");
+                  setEndDate("");
+                }
+              }}
               className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700"
             >
               <option value="all">All Time</option>
               <option value="today">Today</option>
               <option value="7d">Last 7 Days</option>
               <option value="30d">Last 30 Days</option>
+              <option value="this_month">This Month</option>
+              <option value="custom">Custom Range (From / To)</option>
             </select>
           </div>
 
@@ -724,6 +759,51 @@ export default function LeadsManagementPage() {
             </select>
           </div>
         </div>
+
+        {/* Custom Date Range Picker Row */}
+        {selectedDateRange === "custom" && (
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100 text-xs">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+              Custom Date Range:
+            </span>
+            <div className="flex items-center gap-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                From
+              </label>
+              <input
+                type="date"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                To
+              </label>
+              <input
+                type="date"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
+              />
+            </div>
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate("");
+                  setEndDate("");
+                }}
+                className="text-[11px] font-bold text-blue-600 hover:underline px-1.5 py-1"
+              >
+                Clear dates
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 3. Content Area: Stacked Cards on Mobile & Full Table on Desktop */}
@@ -745,7 +825,14 @@ export default function LeadsManagementPage() {
           <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
           <h3 className="text-base font-bold text-slate-800">No leads found</h3>
           <p className="text-xs text-slate-500 max-w-sm mx-auto mt-1">
-            {search || selectedPageId !== "all" || selectedSource !== "all" || selectedDuplication !== "all"
+            {search ||
+            selectedPageId !== "all" ||
+            selectedFormType !== "all" ||
+            selectedDateRange !== "all" ||
+            selectedSource !== "all" ||
+            selectedKeyword !== "all" ||
+            selectedCompleteness !== "all" ||
+            selectedDuplication !== "all"
               ? "Try adjusting your filters or search keywords."
               : "Leads captured from live landing pages and quizzes will appear here in real-time."}
           </p>
